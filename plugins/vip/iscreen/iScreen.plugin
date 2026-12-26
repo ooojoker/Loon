@@ -1,5 +1,5 @@
-#!name = iScreen 会员解锁 v6
-#!desc = iScreen（我的桌面）v6：修复 /configs2/default 未被改写的路径问题——配置开关与弹窗兜底递归作用于整棵 *.kuso.xyz JSON，并继续递归会员字段
+#!name = iScreen 会员解锁 v7
+#!desc = iScreen（我的桌面）v7：修复 /configs2/default——清空 pop_list 等弹窗列表、把 ad_group_configs 所有广告位 rate 归零，并继续改写 /configs 与 /user/info*
 #!author = ooojoker
 #!homepage = https://github.com/ooojoker/Loon/tree/main/plugins/vip/iscreen
 #!date = 2026-12-26
