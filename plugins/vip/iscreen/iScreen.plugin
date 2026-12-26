@@ -1,5 +1,5 @@
-#!name = iScreen 会员解锁 v4
-#!desc = iScreen（我的桌面）诊断增强版：改写 *.kuso.xyz 全部 JSON 响应（configs 开关 + 递归会员字段），放行 pay-check 以便观察 App 是否调用，并对 verifyReceipt 做 Mock
+#!name = iScreen 会员解锁 v5
+#!desc = iScreen（我的桌面）v5：改写 *.kuso.xyz 全部 JSON 响应（configs 开关 + 按字段名兜底关闭弹窗 + 递归会员字段），放行 pay-check 观察，并对 verifyReceipt 做 Mock
 #!author = ooojoker
 #!homepage = https://github.com/ooojoker/Loon/tree/main/plugins/vip/iscreen
 #!date = 2026-12-26
