@@ -55,6 +55,24 @@
     data.ShowVipClaimViewInterval = 999999999;
     data.iapPageOpenCountLimit = 0;
     data.bottomFloatingIAP = 0;
+
+    // v5：按字段名兜底，压掉所有未列出的弹窗/付费引导开关（App 改字段名时仍能命中）
+    // 注意：vipPopupType 保留上面写死的 3，不参与兜底。
+    for (var key in data) {
+      if (!has(data, key)) continue;
+      if (key === "vipPopupType") continue;
+      var popupName = /(popup|pop_up|retain|paywall|pay_?view|vip_?view|buy_?view|purchase|subscri|iap_|_iap|alert|guide|prompt)/i.test(key) ||
+                      /vip.*(show|open|window|view|banner|guide|tip|float)/i.test(key);
+      if (!popupName) continue;
+      var val = data[key];
+      if (typeof val === "boolean") {
+        data[key] = false;
+      } else if (typeof val === "number") {
+        if (/interval|time|delay|cooldown|period|rate/i.test(key)) data[key] = 999999999;
+        else if (/type|style|version/i.test(key)) { /* 保留原值 */ }
+        else data[key] = 0;
+      }
+    }
   }
 
   function isConfigLike(data) {
@@ -136,12 +154,14 @@
   }
 
   var data = json.data;
+  var url = ($request && $request.url) || "";
   if (isConfigLike(data)) {
     applyConfig(data);
+    console.log("iScreen.kuso config keys: " + Object.keys(data).join(",").slice(0, 1500));
   }
 
   mark(json);
-  console.log("iScreen.kuso patched: config=" + isConfig + ", marked=" + marked);
+  console.log("iScreen.kuso patched: url=" + url + " config=" + isConfig + ", marked=" + marked);
 
   $done({ body: JSON.stringify(json) });
 })();
