@@ -22,7 +22,7 @@
 
   function isPopupKey(key) {
     if (key === "vipPopupType") return false; // 这个字段的语义是“弹窗样式”，保留 3
-    return /(popup|pop_up|retain|paywall|pay_?view|vip_?view|buy_?view|purchase|subscri|iap_|_iap|alert|guide|prompt)/i.test(key) ||
+    return /(popup|pop_up|poplist|pop_list|popwin|pop_win|paywall|pay_?view|vip_?view|buy_?view|purchase|subscri|iap_|_iap|alert|guide|prompt)/i.test(key) ||
       /vip.*(show|open|window|view|banner|guide|tip|float)/i.test(key);
   }
 
@@ -46,9 +46,29 @@
           obj[key] = 0;
           hits.push(key + "=0");
         }
+      } else if (Array.isArray(val) && /(popup|pop_up|poplist|pop_list|popwin|pop_win|paywall|pay_?view|vip_?view|buy_?view)/i.test(key)) {
+        obj[key] = [];
+        hits.push(key + "=[]");
       }
     }
     return hits;
+  }
+
+  // 广告开关：ad_group_configs 里每个广告位的 rate / adEnabled 归零
+  function killAds(node, depth) {
+    if (!node || typeof node !== "object" || depth > 8) return;
+    if (Array.isArray(node)) {
+      for (var i = 0; i < node.length; i++) killAds(node[i], depth + 1);
+      return;
+    }
+    if (has(node, "code") && (has(node, "rate") || has(node, "adEnabled"))) {
+      if (typeof node.rate === "number") node.rate = 0;
+      if (typeof node.adEnabled === "number") node.adEnabled = 0;
+      if (typeof node.rate === "string" && /^\d+$/.test(node.rate)) node.rate = "0";
+    }
+    for (var key in node) {
+      if (has(node, key) && node[key] && typeof node[key] === "object") killAds(node[key], depth + 1);
+    }
   }
 
   // 配置接口的会员/广告/弹窗开关（不依赖具体路径）
@@ -202,13 +222,14 @@
     }
   }
 
-  // 整棵树递归兜底：关闭所有弹窗类字段 + 打开会员字段
+  // 整棵树递归兜底：关闭所有弹窗类字段 + 关闭广告位 + 打开会员字段
   suppressPopups(json, 0);
+  killAds(json, 0);
   mark(json);
 
   var url = ($request && $request.url) || "";
   console.log(
-    "iScreen.kuso v6: url=" + url +
+    "iScreen.kuso v7: url=" + url +
     " config=" + isConfig +
     " marked=" + marked +
     " popup=[" + popupHits.join(",") + "]" +
