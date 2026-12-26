@@ -1,11 +1,12 @@
 /**
- * iScreen 全站 kuso.xyz 响应改写（v4 诊断版）
+ * iScreen 全站 kuso.xyz 响应改写（v6）
  * 适用：Loon 响应脚本（http-response）
  *
- * 覆盖 *.kuso.xyz 的 JSON 响应：
- *   1) 配置接口（/configs、/configs2/default）→ 套用去广告与会员开关
- *   2) 其余接口（/user/info*、/user/infos、/widget/* 等）→ 递归把所有会员标记改为已开通
- * 把改动计数写进 Loon 脚本日志，便于判断某个接口是否被命中/改了多少处。
+ * 日志显示 /configs2/default 的响应结构与 /configs 不同：v5 判断 config=false、marked=0，
+ * 说明之前的配置改写没有落到这个接口上。v6 因此改为：
+ *   1) 配置改写不再依赖固定路径：data 是对象/数组、甚至配置直接在根节点，都会套用；
+ *   2) 弹窗开关按字段名在整棵 JSON 树上递归关闭（不管嵌套多深）；
+ *   3) 日志打印根节点/二级结构以及被命中的弹窗字段名，便于继续定位。
  */
 (function () {
   "use strict";
@@ -13,12 +14,44 @@
   var VIP_EXPIRE = 2013017600; // 2033-10-09，远大于当前时间
   var marked = 0;
   var isConfig = false;
+  var popupHits = [];
 
   function has(obj, key) {
     return Object.prototype.hasOwnProperty.call(obj, key);
   }
 
-  // 配置接口的会员/广告/弹窗开关
+  function isPopupKey(key) {
+    if (key === "vipPopupType") return false; // 这个字段的语义是“弹窗样式”，保留 3
+    return /(popup|pop_up|retain|paywall|pay_?view|vip_?view|buy_?view|purchase|subscri|iap_|_iap|alert|guide|prompt)/i.test(key) ||
+      /vip.*(show|open|window|view|banner|guide|tip|float)/i.test(key);
+  }
+
+  // 对一个对象里的弹窗字段做关闭；返回命中的字段名
+  function closePopupKeys(obj) {
+    var hits = [];
+    for (var key in obj) {
+      if (!has(obj, key)) continue;
+      if (!isPopupKey(key)) continue;
+      var val = obj[key];
+      if (typeof val === "boolean") {
+        obj[key] = false;
+        hits.push(key + "=false");
+      } else if (typeof val === "number") {
+        if (/interval|time|delay|cooldown|period|rate/i.test(key)) {
+          obj[key] = 999999999;
+          hits.push(key + "=999999999");
+        } else if (/type|style|version/i.test(key)) {
+          // 保留原值
+        } else {
+          obj[key] = 0;
+          hits.push(key + "=0");
+        }
+      }
+    }
+    return hits;
+  }
+
+  // 配置接口的会员/广告/弹窗开关（不依赖具体路径）
   function applyConfig(data) {
     isConfig = true;
 
@@ -56,32 +89,31 @@
     data.iapPageOpenCountLimit = 0;
     data.bottomFloatingIAP = 0;
 
-    // v5：按字段名兜底，压掉所有未列出的弹窗/付费引导开关（App 改字段名时仍能命中）
-    // 注意：vipPopupType 保留上面写死的 3，不参与兜底。
-    for (var key in data) {
-      if (!has(data, key)) continue;
-      if (key === "vipPopupType") continue;
-      var popupName = /(popup|pop_up|retain|paywall|pay_?view|vip_?view|buy_?view|purchase|subscri|iap_|_iap|alert|guide|prompt)/i.test(key) ||
-                      /vip.*(show|open|window|view|banner|guide|tip|float)/i.test(key);
-      if (!popupName) continue;
-      var val = data[key];
-      if (typeof val === "boolean") {
-        data[key] = false;
-      } else if (typeof val === "number") {
-        if (/interval|time|delay|cooldown|period|rate/i.test(key)) data[key] = 999999999;
-        else if (/type|style|version/i.test(key)) { /* 保留原值 */ }
-        else data[key] = 0;
-      }
-    }
+    closePopupKeys(data);
   }
 
   function isConfigLike(data) {
-    return !!data && typeof data === "object" && (
+    return !!data && typeof data === "object" && !Array.isArray(data) && (
       has(data, "noAds") ||
       has(data, "vipPopupType") ||
       has(data, "iapVipPopupEnable") ||
       has(data, "ai_painting")
     );
+  }
+
+  // 递归关闭整棵 JSON 上所有弹窗类字段（不管嵌套在哪一层）
+  function suppressPopups(node, depth) {
+    if (!node || typeof node !== "object" || depth > 8) return;
+    if (Array.isArray(node)) {
+      for (var i = 0; i < node.length; i++) suppressPopups(node[i], depth + 1);
+      return;
+    }
+    popupHits = popupHits.concat(closePopupKeys(node));
+    for (var key in node) {
+      if (has(node, key) && node[key] && typeof node[key] === "object") {
+        suppressPopups(node[key], depth + 1);
+      }
+    }
   }
 
   // 递归遍历整棵 JSON：凡是带会员字段的对象，一律改成已开通
@@ -153,15 +185,37 @@
     return;
   }
 
+  // 配置改写：根节点本身就是配置 / data 是配置对象 / data 是配置对象数组
+  if (isConfigLike(json)) applyConfig(json);
+
   var data = json.data;
-  var url = ($request && $request.url) || "";
   if (isConfigLike(data)) {
     applyConfig(data);
-    console.log("iScreen.kuso config keys: " + Object.keys(data).join(",").slice(0, 1500));
+  } else if (Array.isArray(data)) {
+    for (var i = 0; i < data.length; i++) {
+      if (isConfigLike(data[i])) applyConfig(data[i]);
+    }
+  } else if (data && typeof data === "object") {
+    // 有些版本把配置放在 data 下的子对象里（如 data.config / data.settings）
+    for (var dk in data) {
+      if (has(data, dk) && isConfigLike(data[dk])) applyConfig(data[dk]);
+    }
   }
 
+  // 整棵树递归兜底：关闭所有弹窗类字段 + 打开会员字段
+  suppressPopups(json, 0);
   mark(json);
-  console.log("iScreen.kuso patched: url=" + url + " config=" + isConfig + ", marked=" + marked);
+
+  var url = ($request && $request.url) || "";
+  console.log(
+    "iScreen.kuso v6: url=" + url +
+    " config=" + isConfig +
+    " marked=" + marked +
+    " popup=[" + popupHits.join(",") + "]" +
+    " root=[" + Object.keys(json).join(",") + "]" +
+    " dataType=" + (Array.isArray(data) ? "array" : typeof data) +
+    " dataKeys=[" + (data && typeof data === "object" ? Object.keys(data).join(",") : "") + "]"
+  );
 
   $done({ body: JSON.stringify(json) });
 })();
