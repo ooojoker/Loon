@@ -1,5 +1,5 @@
-#!name = iScreen 会员解锁 v5
-#!desc = iScreen（我的桌面）v5：改写 *.kuso.xyz 全部 JSON 响应（configs 开关 + 按字段名兜底关闭弹窗 + 递归会员字段），放行 pay-check 观察，并对 verifyReceipt 做 Mock
+#!name = iScreen 会员解锁 v6
+#!desc = iScreen（我的桌面）v6：修复 /configs2/default 未被改写的路径问题——配置开关与弹窗兜底递归作用于整棵 *.kuso.xyz JSON，并继续递归会员字段
 #!author = ooojoker
 #!homepage = https://github.com/ooojoker/Loon/tree/main/plugins/vip/iscreen
 #!date = 2026-12-26
